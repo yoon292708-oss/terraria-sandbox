@@ -1,0 +1,1809 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Terraria — 2D 샌드박스 어드벤처</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0f19;
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+      color: #f3f6ff;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      image-rendering: pixelated;
+      cursor: crosshair;
+    }
+
+    /* Top-left status pill */
+    #hudTopLeft {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .panel {
+      background: rgba(15, 22, 38, 0.78);
+      border: 2px solid rgba(148, 179, 255, 0.32);
+      border-radius: 10px;
+      padding: 8px 12px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    #statusRow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: #dbe7ff;
+    }
+
+    /* Top-right quick actions & controls */
+    #hudTopRight {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      z-index: 10;
+    }
+    .btnRow {
+      display: flex;
+      gap: 6px;
+    }
+    .hudBtn {
+      pointer-events: auto;
+      background: rgba(20, 29, 49, 0.85);
+      color: #e6eeff;
+      border: 2px solid rgba(148, 179, 255, 0.35);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .hudBtn:hover {
+      background: rgba(41, 58, 97, 0.92);
+      border-color: rgba(173, 200, 255, 0.7);
+    }
+    .hudBtn:active {
+      transform: scale(0.96);
+    }
+    #controlsCard {
+      font-size: 12px;
+      line-height: 1.65;
+      color: #c8d6f0;
+      max-width: 270px;
+    }
+    #controlsCard kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      font-size: 11px;
+      font-family: monospace;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+    }
+
+    /* Bottom-center 5-slot Hotbar */
+    #hotbarWrap {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #selectedLabel {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff8d6;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+      letter-spacing: 0.3px;
+      background: rgba(12, 18, 32, 0.65);
+      padding: 3px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    #hotbar {
+      display: flex;
+      gap: 8px;
+      padding: 8px;
+      background: rgba(14, 20, 36, 0.85);
+      border: 2px solid rgba(154, 184, 255, 0.36);
+      border-radius: 14px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+    .slot {
+      position: relative;
+      width: 58px;
+      height: 58px;
+      border-radius: 10px;
+      background: rgba(28, 39, 64, 0.82);
+      border: 2px solid rgba(130, 158, 224, 0.3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .slot:hover {
+      background: rgba(42, 57, 92, 0.9);
+    }
+    .slot.active {
+      border-color: #ffd859;
+      background: rgba(66, 82, 120, 0.95);
+      box-shadow: 0 0 14px rgba(255, 216, 89, 0.45), inset 0 0 8px rgba(255, 216, 89, 0.22);
+      transform: translateY(-3px);
+    }
+    .slot.empty canvas {
+      opacity: 0.35;
+      filter: grayscale(0.5);
+    }
+    .slotKey {
+      position: absolute;
+      top: 3px;
+      left: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: rgba(220, 232, 255, 0.78);
+      text-shadow: 0 1px 2px #000;
+    }
+    .slotCount {
+      position: absolute;
+      bottom: 3px;
+      right: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+    }
+    .slot.empty .slotCount {
+      color: #8896b3;
+    }
+    .slotName {
+      position: absolute;
+      bottom: 3px;
+      left: 6px;
+      font-size: 10px;
+      color: rgba(215, 227, 255, 0.78);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hudTopLeft">
+    <div class="panel" id="statusRow">
+      <span id="timeIcon">☀️</span>
+      <span id="timeLabel">Day 1 · 낮 (12:00)</span>
+      <span class="badge" id="depthLabel">지상 0m</span>
+      <span class="badge" id="miningLabel">곡괭이 대기</span>
+    </div>
+  </div>
+
+  <div id="hudTopRight">
+    <div class="btnRow">
+      <button class="hudBtn" id="btnToggleHelp" title="조작법 숨기기/보기">조작법</button>
+      <button class="hudBtn" id="btnNextPhase" title="낮/밤 시간 전환 (T)">시간 넘기기</button>
+      <button class="hudBtn" id="btnSound" title="효과음 켜기/끄기 (M)">소리: 켜짐</button>
+      <button class="hudBtn" id="btnNewWorld" title="새 지형 생성 (R)">새 월드</button>
+    </div>
+    <div class="panel" id="controlsCard">
+      <div><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> 이동 &nbsp;|&nbsp; <kbd>Space</kbd> 점프</div>
+      <div><kbd>좌클릭 꾹</kbd> 곡괭이 채광 (블록 획득)</div>
+      <div><kbd>우클릭</kbd> 선택한 블록 설치</div>
+      <div><kbd>1</kbd>~<kbd>5</kbd> / <kbd>휠</kbd> 핫바 슬롯 선택</div>
+      <div><kbd>F</kbd> 횃불 설치 (목재 1개 소모)</div>
+    </div>
+  </div>
+
+  <div id="hotbarWrap">
+    <div id="selectedLabel">선택됨: 흙 (0개)</div>
+    <div id="hotbar"></div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // =========================================================================
+    // 1. CONSTANTS & TILE DEFINITIONS
+    // =========================================================================
+    const TILE_SIZE = 24;
+    const WORLD_W = 180;
+    const WORLD_H = 96;
+    const REACH_TILES = 5.5;
+    const DAY_DURATION_SEC = 110; // Full day-night cycle in seconds
+
+    const TILE = {
+      AIR: 0,
+      GRASS: 1,
+      DIRT: 2,
+      STONE: 3,
+      COPPER: 4,
+      IRON: 5,
+      WOOD: 6,
+      LEAVES: 7,
+      BEDROCK: 8,
+      TORCH: 9
+    };
+
+    // Hotbar items (1~5): collected resource blocks
+    const HOTBAR_ITEMS = [
+      { id: TILE.DIRT,   name: '흙',   desc: '부드러운 토양 블록' },
+      { id: TILE.WOOD,   name: '목재', desc: '나무를 베어 얻은 원목 (F로 횃불 설치 가능)' },
+      { id: TILE.STONE,  name: '돌',   desc: '튼튼한 지하 암석' },
+      { id: TILE.COPPER, name: '구리', desc: '주황빛 광석 원석' },
+      { id: TILE.IRON,   name: '철',   desc: '단단한 은빛 철광석' }
+    ];
+
+    const TILE_INFO = {
+      [TILE.AIR]:     { name: '공기',     solid: false, hardness: 0,    drop: null,        colors: ['#000'] },
+      [TILE.GRASS]:   { name: '잔디',     solid: true,  hardness: 0.45, drop: TILE.DIRT,   colors: ['#49b649', '#3b963b', '#7c5338', '#63402a'] },
+      [TILE.DIRT]:    { name: '흙',       solid: true,  hardness: 0.42, drop: TILE.DIRT,   colors: ['#7c5338', '#6a452e', '#8e6245', '#543522'] },
+      [TILE.STONE]:   { name: '돌',       solid: true,  hardness: 0.95, drop: TILE.STONE,  colors: ['#7d8594', '#68707f', '#929aa8', '#545b68'] },
+      [TILE.COPPER]:  { name: '구리 광석', solid: true,  hardness: 1.25, drop: TILE.COPPER, colors: ['#767d8b', '#e07d3c', '#f5a565', '#9c4e20'] },
+      [TILE.IRON]:    { name: '철 광석',   solid: true,  hardness: 1.65, drop: TILE.IRON,   colors: ['#6b7382', '#d7dde8', '#a9b5c9', '#8a6d56'] },
+      [TILE.WOOD]:    { name: '나무',     solid: false, hardness: 0.65, drop: TILE.WOOD,   colors: ['#825736', '#694429', '#996a44', '#4e311c'] },
+      [TILE.LEAVES]:  { name: '나뭇잎',   solid: false, hardness: 0.25, drop: TILE.WOOD,   colors: ['#3ea344', '#2e8434', '#55bd59', '#236628'], dropChance: 0.35 },
+      [TILE.BEDROCK]: { name: '기반암',   solid: true,  hardness: Infinity, drop: null,    colors: ['#2b2f3a', '#1e222b', '#3a3f4d'] },
+      [TILE.TORCH]:   { name: '횃불',     solid: false, hardness: 0.15, drop: TILE.WOOD,   colors: ['#ffd95e', '#ff942e', '#7a5230'] }
+    };
+
+    // =========================================================================
+    // 2. PROCEDURAL PIXEL ART TILE SPRITES (OFFSCREEN CACHE)
+    // =========================================================================
+    const tileSprites = {};
+    const bgSprites = {};
+
+    function seededHash(x, y) {
+      let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    function createPixelSprite(drawFn) {
+      const c = document.createElement('canvas');
+      c.width = TILE_SIZE;
+      c.height = TILE_SIZE;
+      const g = c.getContext('2d');
+      drawFn(g, TILE_SIZE);
+      return c;
+    }
+
+    function buildTileSprites() {
+      const px = 3; // 8x8 pixel grid inside 24x24 tile
+
+      // Dirt
+      tileSprites[TILE.DIRT] = createPixelSprite((g, s) => {
+        g.fillStyle = '#7c5338';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const r = seededHash(x + 11, y + 3);
+            if (r < 0.22) g.fillStyle = '#68432b';
+            else if (r < 0.36) g.fillStyle = '#8f6345';
+            else if (r > 0.92) g.fillStyle = '#533420';
+            else continue;
+            g.fillRect(x * px, y * px, px, px);
+          }
+        }
+        g.fillStyle = 'rgba(0,0,0,0.14)';
+        g.fillRect(0, s - 2, s, 2);
+      });
+
+      // Grass
+      tileSprites[TILE.GRASS] = createPixelSprite((g, s) => {
+        g.drawImage(tileSprites[TILE.DIRT], 0, 0);
+        // Grass top layer
+        g.fillStyle = '#3f9e42';
+        g.fillRect(0, 0, s, px * 2);
+        g.fillStyle = '#58c456';
+        g.fillRect(0, 0, s, px);
+        // Hanging grass tufts
+        const tufts = [1, 3, 5, 6];
+        for (const tx of tufts) {
+          g.fillStyle = '#348737';
+          g.fillRect(tx * px, px * 2, px, px);
+        }
+      });
+
+      // Stone
+      tileSprites[TILE.STONE] = createPixelSprite((g, s) => {
+        g.fillStyle = '#757d8c';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const r = seededHash(x + 41, y + 19);
+            if (r < 0.25) g.fillStyle = '#616877';
+            else if (r < 0.45) g.fillStyle = '#8a92a1';
+            else if (r > 0.90) g.fillStyle = '#4e5461';
+            else continue;
+            g.fillRect(x * px, y * px, px, px);
+          }
+        }
+        // Subtle stone bevel
+        g.fillStyle = 'rgba(255,255,255,0.12)';
+        g.fillRect(0, 0, s, 2);
+        g.fillStyle = 'rgba(0,0,0,0.22)';
+        g.fillRect(0, s - 2, s, 2);
+      });
+
+      // Copper Ore
+      tileSprites[TILE.COPPER] = createPixelSprite((g, s) => {
+        g.drawImage(tileSprites[TILE.STONE], 0, 0);
+        const specks = [[1,2],[2,2],[2,3],[5,1],[6,2],[5,5],[6,5],[4,6],[1,6]];
+        for (const [ox, oy] of specks) {
+          g.fillStyle = '#d97236';
+          g.fillRect(ox * px, oy * px, px, px);
+          g.fillStyle = '#f6ad6d';
+          g.fillRect(ox * px, oy * px, 2, 2);
+        }
+      });
+
+      // Iron Ore
+      tileSprites[TILE.IRON] = createPixelSprite((g, s) => {
+        g.drawImage(tileSprites[TILE.STONE], 0, 0);
+        const specks = [[1,1],[2,1],[1,2],[5,3],[6,3],[5,4],[2,5],[3,6],[6,6]];
+        for (const [ox, oy] of specks) {
+          g.fillStyle = '#cfd7e6';
+          g.fillRect(ox * px, oy * px, px, px);
+          g.fillStyle = '#ffffff';
+          g.fillRect(ox * px, oy * px, 2, 2);
+          g.fillStyle = '#8f694b';
+          g.fillRect(ox * px + 1, oy * px + 2, 2, 1);
+        }
+      });
+
+      // Wood Trunk
+      tileSprites[TILE.WOOD] = createPixelSprite((g, s) => {
+        g.fillStyle = '#734b2e';
+        g.fillRect(3, 0, s - 6, s);
+        g.fillStyle = '#8c5d3b';
+        g.fillRect(6, 0, 4, s);
+        g.fillRect(14, 0, 3, s);
+        g.fillStyle = '#54351e';
+        g.fillRect(3, 0, 3, s);
+        g.fillRect(s - 6, 0, 3, s);
+        // Bark knots
+        g.fillStyle = '#472c18';
+        g.fillRect(8, 6, 3, 4);
+        g.fillRect(12, 15, 3, 4);
+      });
+
+      // Leaves
+      tileSprites[TILE.LEAVES] = createPixelSprite((g, s) => {
+        g.fillStyle = '#33963b';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const r = seededHash(x + 93, y + 71);
+            if (r < 0.25) g.fillStyle = '#24752c';
+            else if (r < 0.55) g.fillStyle = '#49b54f';
+            else if (r > 0.88) g.fillStyle = '#68d465';
+            else continue;
+            g.fillRect(x * px, y * px, px, px);
+          }
+        }
+        g.fillStyle = 'rgba(0,0,0,0.16)';
+        g.fillRect(0, s - 2, s, 2);
+      });
+
+      // Bedrock
+      tileSprites[TILE.BEDROCK] = createPixelSprite((g, s) => {
+        g.fillStyle = '#242833';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            const r = seededHash(x + 7, y + 61);
+            g.fillStyle = r < 0.4 ? '#171a22' : (r > 0.78 ? '#383e4f' : '#262b38');
+            g.fillRect(x * px, y * px, px, px);
+          }
+        }
+      });
+
+      // Torch
+      tileSprites[TILE.TORCH] = createPixelSprite((g, s) => {
+        g.fillStyle = '#6f482b';
+        g.fillRect(10, 9, 4, 15);
+        g.fillStyle = '#4f311b';
+        g.fillRect(10, 12, 4, 2);
+        // Flame
+        g.fillStyle = '#ff7b1c';
+        g.fillRect(8, 4, 8, 6);
+        g.fillStyle = '#ffd747';
+        g.fillRect(9, 2, 6, 6);
+        g.fillStyle = '#fff9c4';
+        g.fillRect(10, 4, 4, 3);
+      });
+
+      // Underground background walls
+      bgSprites.dirt = createPixelSprite((g, s) => {
+        g.fillStyle = '#3b281c';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            if (seededHash(x + 5, y + 17) < 0.3) {
+              g.fillStyle = '#312117';
+              g.fillRect(x * px, y * px, px, px);
+            }
+          }
+        }
+      });
+
+      bgSprites.stone = createPixelSprite((g, s) => {
+        g.fillStyle = '#2d313d';
+        g.fillRect(0, 0, s, s);
+        for (let y = 0; y < 8; y++) {
+          for (let x = 0; x < 8; x++) {
+            if (seededHash(x + 29, y + 43) < 0.35) {
+              g.fillStyle = '#242833';
+              g.fillRect(x * px, y * px, px, px);
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO RETRO SOUND EFFECTS
+    // =========================================================================
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, endFreq, duration, type = 'square', volume = 0.06) {
+      try {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + duration);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch (_) {}
+    }
+
+    const sfx = {
+      hit: (hard) => playTone(hard ? 420 : 210, hard ? 180 : 95, 0.06, 'triangle', 0.055),
+      break: () => playTone(260, 75, 0.11, 'square', 0.06),
+      place: () => playTone(160, 220, 0.07, 'triangle', 0.06),
+      pickup: () => playTone(520, 880, 0.08, 'sine', 0.06),
+      jump: () => playTone(220, 420, 0.1, 'sine', 0.045)
+    };
+
+    // =========================================================================
+    // 4. WORLD GENERATION
+    // =========================================================================
+    let world = [];
+    let bgWall = []; // 0 = sky, 1 = dirt wall, 2 = stone wall
+    let surfaceHeights = [];
+
+    function inBounds(tx, ty) {
+      return tx >= 0 && tx < WORLD_W && ty >= 0 && ty < WORLD_H;
+    }
+
+    function getTile(tx, ty) {
+      if (!inBounds(tx, ty)) return TILE.BEDROCK;
+      return world[ty][tx];
+    }
+
+    function setTile(tx, ty, id) {
+      if (!inBounds(tx, ty)) return;
+      world[ty][tx] = id;
+    }
+
+    function isSolid(tx, ty) {
+      if (!inBounds(tx, ty)) return true;
+      return TILE_INFO[world[ty][tx]].solid;
+    }
+
+    // Simple 2D value noise for caves & ore clusters
+    function smoothNoise2D(x, y, seed) {
+      const xi = Math.floor(x);
+      const yi = Math.floor(y);
+      const xf = x - xi;
+      const yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf);
+      const v = yf * yf * (3 - 2 * yf);
+      const n00 = seededHash(xi + seed, yi + seed * 3);
+      const n10 = seededHash(xi + 1 + seed, yi + seed * 3);
+      const n01 = seededHash(xi + seed, yi + 1 + seed * 3);
+      const n11 = seededHash(xi + 1 + seed, yi + 1 + seed * 3);
+      const nx0 = n00 * (1 - u) + n10 * u;
+      const nx1 = n01 * (1 - u) + n11 * u;
+      return nx0 * (1 - v) + nx1 * v;
+    }
+
+    function generateWorld() {
+      const seed = Math.floor(Math.random() * 10000);
+      world = Array.from({ length: WORLD_H }, () => new Uint8Array(WORLD_W));
+      bgWall = Array.from({ length: WORLD_H }, () => new Uint8Array(WORLD_W));
+      surfaceHeights = new Array(WORLD_W);
+
+      const p1 = Math.random() * Math.PI * 2;
+      const p2 = Math.random() * Math.PI * 2;
+      const p3 = Math.random() * Math.PI * 2;
+
+      // 1) Heightmap + strata
+      for (let x = 0; x < WORLD_W; x++) {
+        const h =
+          30 +
+          Math.sin(x * 0.055 + p1) * 5.2 +
+          Math.sin(x * 0.14 + p2) * 2.4 +
+          Math.cos(x * 0.31 + p3) * 1.1;
+        const sy = Math.max(16, Math.min(44, Math.round(h)));
+        surfaceHeights[x] = sy;
+
+        const dirtDepth = 6 + Math.floor(seededHash(x + seed, 12) * 5);
+
+        for (let y = 0; y < WORLD_H; y++) {
+          if (y < sy) {
+            world[y][x] = TILE.AIR;
+            bgWall[y][x] = 0;
+          } else if (y === WORLD_H - 1) {
+            world[y][x] = TILE.BEDROCK;
+            bgWall[y][x] = 2;
+          } else if (y === sy) {
+            world[y][x] = TILE.GRASS;
+            bgWall[y][x] = 1;
+          } else if (y < sy + dirtDepth) {
+            world[y][x] = TILE.DIRT;
+            bgWall[y][x] = 1;
+          } else {
+            world[y][x] = TILE.STONE;
+            bgWall[y][x] = 2;
+          }
+        }
+      }
+
+      // 2) Underground caves (skip shallow surface near spawn)
+      const spawnX = Math.floor(WORLD_W / 2);
+      for (let y = 0; y < WORLD_H - 2; y++) {
+        for (let x = 2; x < WORLD_W - 2; x++) {
+          const depth = y - surfaceHeights[x];
+          if (depth < 7) continue;
+          const n =
+            smoothNoise2D(x * 0.11, y * 0.13, seed) * 0.65 +
+            smoothNoise2D(x * 0.23, y * 0.25, seed + 50) * 0.35;
+          const threshold = depth > 25 ? 0.64 : 0.68;
+          if (n > threshold && !(Math.abs(x - spawnX) < 5 && depth < 14)) {
+            world[y][x] = TILE.AIR;
+          }
+        }
+      }
+
+      // 3) Copper & Iron ore veins
+      function placeOreVein(cx, cy, tileId, size) {
+        let vx = cx;
+        let vy = cy;
+        for (let i = 0; i < size; i++) {
+          if (inBounds(vx, vy) && world[vy][vx] === TILE.STONE) {
+            world[vy][vx] = tileId;
+          }
+          const dir = Math.floor(Math.random() * 4);
+          if (dir === 0) vx++;
+          else if (dir === 1) vx--;
+          else if (dir === 2) vy++;
+          else vy--;
+        }
+      }
+
+      // Copper veins: mid-depth to deep
+      for (let i = 0; i < 110; i++) {
+        const cx = 3 + Math.floor(Math.random() * (WORLD_W - 6));
+        const minY = surfaceHeights[cx] + 10;
+        const cy = minY + Math.floor(Math.random() * (WORLD_H - minY - 4));
+        placeOreVein(cx, cy, TILE.COPPER, 4 + Math.floor(Math.random() * 6));
+      }
+
+      // Iron veins: deeper underground
+      for (let i = 0; i < 85; i++) {
+        const cx = 3 + Math.floor(Math.random() * (WORLD_W - 6));
+        const minY = surfaceHeights[cx] + 22;
+        if (minY >= WORLD_H - 5) continue;
+        const cy = minY + Math.floor(Math.random() * (WORLD_H - minY - 3));
+        placeOreVein(cx, cy, TILE.IRON, 3 + Math.floor(Math.random() * 5));
+      }
+
+      // 4) Surface Trees
+      let lastTreeX = -10;
+      for (let x = 5; x < WORLD_W - 5; x++) {
+        if (x - lastTreeX < 6) continue;
+        if (Math.abs(x - spawnX) <= 2) continue; // Keep exact spawn clear
+        const sy = surfaceHeights[x];
+        // Prefer relatively flat grass tiles
+        const slope = Math.abs(surfaceHeights[x - 1] - surfaceHeights[x + 1]);
+        if (world[sy][x] === TILE.GRASS && slope <= 1 && Math.random() < 0.28) {
+          const trunkH = 4 + Math.floor(Math.random() * 4);
+          for (let h = 1; h <= trunkH; h++) {
+            setTile(x, sy - h, TILE.WOOD);
+          }
+          const topY = sy - trunkH;
+          // Leaf crown
+          for (let ly = -2; ly <= 1; ly++) {
+            const radius = ly === -2 ? 1 : 2;
+            for (let lx = -radius; lx <= radius; lx++) {
+              if (lx === 0 && ly > 0) continue; // keep trunk visible below top
+              if (Math.abs(lx) === 2 && ly === 1 && Math.random() < 0.45) continue;
+              const tx = x + lx;
+              const ty = topY + ly;
+              if (inBounds(tx, ty) && world[ty][tx] === TILE.AIR) {
+                world[ty][tx] = TILE.LEAVES;
+              }
+            }
+          }
+          lastTreeX = x;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. PLAYER, INVENTORY, DROPS, PARTICLES & CAMERA
+    // =========================================================================
+    const player = {
+      x: 0,
+      y: 0,
+      w: 16,
+      h: 38,
+      vx: 0,
+      vy: 0,
+      onGround: false,
+      facing: 1,
+      walkAnim: 0,
+      swingTime: 0,
+      swingAngle: 0,
+      coyoteTimer: 0,
+      jumpBuffer: 0
+    };
+
+    const camera = {
+      x: 0,
+      y: 0,
+      shake: 0
+    };
+
+    const inventory = {
+      counts: {
+        [TILE.DIRT]: 0,
+        [TILE.WOOD]: 0,
+        [TILE.STONE]: 0,
+        [TILE.COPPER]: 0,
+        [TILE.IRON]: 0
+      },
+      selectedIndex: 0
+    };
+
+    let drops = [];
+    let particles = [];
+    let floatingTexts = [];
+    let stars = [];
+    let clouds = [];
+
+    // Mining state
+    const mining = {
+      tx: -1,
+      ty: -1,
+      progress: 0,
+      hitCooldown: 0
+    };
+
+    // Time of day: 0.0 -> dawn (06:00), 0.25 -> noon (12:00), 0.5 -> dusk (18:00), 0.75 -> midnight (00:00)
+    let timeOfDay = 0.22;
+    let dayCount = 1;
+
+    function resetPlayerAndEffects() {
+      const spawnTx = Math.floor(WORLD_W / 2);
+      const spawnTy = surfaceHeights[spawnTx];
+      player.x = spawnTx * TILE_SIZE + (TILE_SIZE - player.w) / 2;
+      player.y = (spawnTy - 3) * TILE_SIZE;
+      player.vx = 0;
+      player.vy = 0;
+      player.onGround = false;
+
+      camera.x = player.x - window.innerWidth / 2;
+      camera.y = player.y - window.innerHeight / 2;
+      camera.shake = 0;
+
+      drops = [];
+      particles = [];
+      floatingTexts = [];
+      mining.tx = -1;
+      mining.ty = -1;
+      mining.progress = 0;
+
+      // Clear inventory on new world
+      for (const item of HOTBAR_ITEMS) {
+        inventory.counts[item.id] = 0;
+      }
+      inventory.selectedIndex = 0;
+      updateHotbarUI();
+    }
+
+    function initSkyDecor() {
+      stars = Array.from({ length: 130 }, () => ({
+        x: Math.random(),
+        y: Math.random() * 0.65,
+        size: Math.random() < 0.25 ? 2.5 : 1.5,
+        phase: Math.random() * Math.PI * 2
+      }));
+      clouds = Array.from({ length: 14 }, () => ({
+        x: Math.random() * WORLD_W * TILE_SIZE,
+        y: 40 + Math.random() * 240,
+        w: 70 + Math.random() * 90,
+        h: 22 + Math.random() * 14,
+        speed: 8 + Math.random() * 14
+      }));
+    }
+
+    // =========================================================================
+    // 6. UI & HOTBAR MANAGEMENT
+    // =========================================================================
+    const hotbarEl = document.getElementById('hotbar');
+    const selectedLabelEl = document.getElementById('selectedLabel');
+    const timeIconEl = document.getElementById('timeIcon');
+    const timeLabelEl = document.getElementById('timeLabel');
+    const depthLabelEl = document.getElementById('depthLabel');
+    const miningLabelEl = document.getElementById('miningLabel');
+    const controlsCardEl = document.getElementById('controlsCard');
+
+    const slotElements = [];
+
+    function buildHotbarUI() {
+      hotbarEl.innerHTML = '';
+      slotElements.length = 0;
+
+      HOTBAR_ITEMS.forEach((item, idx) => {
+        const slot = document.createElement('div');
+        slot.className = 'slot';
+        slot.title = `${idx + 1}. ${item.name} - ${item.desc}`;
+        slot.addEventListener('click', () => {
+          inventory.selectedIndex = idx;
+          updateHotbarUI();
+        });
+
+        const keyBadge = document.createElement('span');
+        keyBadge.className = 'slotKey';
+        keyBadge.textContent = String(idx + 1);
+
+        const iconCanvas = document.createElement('canvas');
+        iconCanvas.width = TILE_SIZE;
+        iconCanvas.height = TILE_SIZE;
+        iconCanvas.style.width = '28px';
+        iconCanvas.style.height = '28px';
+        iconCanvas.style.imageRendering = 'pixelated';
+        iconCanvas.style.marginBottom = '4px';
+        const ictx = iconCanvas.getContext('2d');
+        ictx.drawImage(tileSprites[item.id], 0, 0);
+
+        const nameBadge = document.createElement('span');
+        nameBadge.className = 'slotName';
+        nameBadge.textContent = item.name;
+
+        const countBadge = document.createElement('span');
+        countBadge.className = 'slotCount';
+        countBadge.textContent = '0';
+
+        slot.appendChild(keyBadge);
+        slot.appendChild(iconCanvas);
+        slot.appendChild(nameBadge);
+        slot.appendChild(countBadge);
+        hotbarEl.appendChild(slot);
+
+        slotElements.push({ slot, countBadge });
+      });
+      updateHotbarUI();
+    }
+
+    function updateHotbarUI() {
+      HOTBAR_ITEMS.forEach((item, idx) => {
+        const count = inventory.counts[item.id] || 0;
+        const { slot, countBadge } = slotElements[idx];
+        countBadge.textContent = count;
+        slot.classList.toggle('active', idx === inventory.selectedIndex);
+        slot.classList.toggle('empty', count === 0);
+      });
+      const sel = HOTBAR_ITEMS[inventory.selectedIndex];
+      const selCount = inventory.counts[sel.id] || 0;
+      selectedLabelEl.textContent = `선택 블록: ${sel.name} (${selCount}개) · 우클릭으로 설치`;
+    }
+
+    // Buttons
+    document.getElementById('btnToggleHelp').addEventListener('click', () => {
+      controlsCardEl.style.display = controlsCardEl.style.display === 'none' ? 'block' : 'none';
+    });
+    document.getElementById('btnNextPhase').addEventListener('click', () => {
+      // Jump roughly 6 hours forward
+      timeOfDay += 0.25;
+      if (timeOfDay >= 1) {
+        timeOfDay -= 1;
+        dayCount++;
+      }
+    });
+    document.getElementById('btnSound').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.currentTarget.textContent = soundEnabled ? '소리: 켜짐' : '소리: 꺼짐';
+    });
+    document.getElementById('btnNewWorld').addEventListener('click', () => {
+      generateWorld();
+      resetPlayerAndEffects();
+    });
+
+    // =========================================================================
+    // 7. INPUT HANDLING
+    // =========================================================================
+    const keys = {};
+    const mouse = {
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+      leftDown: false,
+      rightDown: false
+    };
+
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      keys[code] = true;
+
+      if (code === 'Space' || code === 'KeyW' || code === 'ArrowUp') {
+        player.jumpBuffer = 0.12;
+        if (code === 'Space') e.preventDefault();
+      }
+      if (code >= 'Digit1' && code <= 'Digit5') {
+        inventory.selectedIndex = Number(code.slice(-1)) - 1;
+        updateHotbarUI();
+      }
+      if (code === 'KeyF') {
+        tryPlaceTorch();
+      }
+      if (code === 'KeyT') {
+        timeOfDay += 0.25;
+        if (timeOfDay >= 1) { timeOfDay -= 1; dayCount++; }
+      }
+      if (code === 'KeyM') {
+        soundEnabled = !soundEnabled;
+        document.getElementById('btnSound').textContent = soundEnabled ? '소리: 켜짐' : '소리: 꺼짐';
+      }
+      if (code === 'KeyR') {
+        generateWorld();
+        resetPlayerAndEffects();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Offscreen lightmap canvas (scaled down for soft lighting & speed)
+    const lightCanvas = document.createElement('canvas');
+    const lightCtx = lightCanvas.getContext('2d');
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      lightCanvas.width = canvas.width;
+      lightCanvas.height = canvas.height;
+      ctx.imageSmoothingEnabled = false;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    canvas.addEventListener('mousemove', (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      ensureAudio();
+      if (e.button === 0) mouse.leftDown = true;
+      if (e.button === 2) {
+        mouse.rightDown = true;
+        tryPlaceSelectedBlock();
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) mouse.leftDown = false;
+      if (e.button === 2) mouse.rightDown = false;
+    });
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('wheel', (e) => {
+      if (e.deltaY > 0) {
+        inventory.selectedIndex = (inventory.selectedIndex + 1) % HOTBAR_ITEMS.length;
+      } else if (e.deltaY < 0) {
+        inventory.selectedIndex = (inventory.selectedIndex - 1 + HOTBAR_ITEMS.length) % HOTBAR_ITEMS.length;
+      }
+      updateHotbarUI();
+    }, { passive: true });
+
+    // =========================================================================
+    // 8. PARTICLES, DROPS, MINING & BUILDING
+    // =========================================================================
+    function spawnParticles(wx, wy, tileId, count, speedScale = 1) {
+      const palette = TILE_INFO[tileId]?.colors || ['#fff'];
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (40 + Math.random() * 140) * speedScale;
+        particles.push({
+          x: wx + (Math.random() - 0.5) * 14,
+          y: wy + (Math.random() - 0.5) * 14,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 65 * speedScale,
+          size: 3 + Math.floor(Math.random() * 4),
+          color: palette[Math.floor(Math.random() * palette.length)],
+          life: 0.45 + Math.random() * 0.45,
+          maxLife: 0.9,
+          gravity: 520
+        });
+      }
+    }
+
+    function spawnFloatingText(wx, wy, text, color = '#ffe57f') {
+      floatingTexts.push({
+        x: wx,
+        y: wy,
+        text,
+        color,
+        life: 1.0,
+        vy: -32
+      });
+    }
+
+    function spawnDrop(tx, ty, itemId) {
+      drops.push({
+        x: tx * TILE_SIZE + TILE_SIZE / 2,
+        y: ty * TILE_SIZE + TILE_SIZE / 2,
+        vx: (Math.random() - 0.5) * 90,
+        vy: -130 - Math.random() * 50,
+        id: itemId,
+        age: 0,
+        pickupDelay: 0.22
+      });
+    }
+
+    function getHoveredTile() {
+      const worldX = mouse.x + camera.x;
+      const worldY = mouse.y + camera.y;
+      const tx = Math.floor(worldX / TILE_SIZE);
+      const ty = Math.floor(worldY / TILE_SIZE);
+      const pcx = player.x + player.w / 2;
+      const pcy = player.y + player.h / 2;
+      const tcx = tx * TILE_SIZE + TILE_SIZE / 2;
+      const tcy = ty * TILE_SIZE + TILE_SIZE / 2;
+      const distTiles = Math.hypot(tcx - pcx, tcy - pcy) / TILE_SIZE;
+      return {
+        tx,
+        ty,
+        inRange: inBounds(tx, ty) && distTiles <= REACH_TILES
+      };
+    }
+
+    function canPlaceAt(tx, ty, tileId) {
+      if (!inBounds(tx, ty) || world[ty][tx] !== TILE.AIR) return false;
+
+      // Avoid placing solid blocks overlapping player
+      if (TILE_INFO[tileId].solid) {
+        const bx = tx * TILE_SIZE;
+        const by = ty * TILE_SIZE;
+        const overlap =
+          player.x < bx + TILE_SIZE &&
+          player.x + player.w > bx &&
+          player.y < by + TILE_SIZE &&
+          player.y + player.h > by;
+        if (overlap) return false;
+      }
+
+      // Require adjacent block or background wall support
+      const hasNeighbor =
+        getTile(tx + 1, ty) !== TILE.AIR ||
+        getTile(tx - 1, ty) !== TILE.AIR ||
+        getTile(tx, ty + 1) !== TILE.AIR ||
+        getTile(tx, ty - 1) !== TILE.AIR ||
+        bgWall[ty][tx] !== 0;
+
+      return hasNeighbor;
+    }
+
+    let placeCooldown = 0;
+    function tryPlaceSelectedBlock() {
+      if (placeCooldown > 0) return;
+      const hover = getHoveredTile();
+      if (!hover.inRange) return;
+
+      const selected = HOTBAR_ITEMS[inventory.selectedIndex];
+      const count = inventory.counts[selected.id] || 0;
+      if (count <= 0) return;
+
+      if (canPlaceAt(hover.tx, hover.ty, selected.id)) {
+        setTile(hover.tx, hover.ty, selected.id);
+        inventory.counts[selected.id]--;
+        updateHotbarUI();
+        player.swingTime = 0.16;
+        placeCooldown = 0.14;
+        sfx.place();
+        spawnParticles(
+          hover.tx * TILE_SIZE + TILE_SIZE / 2,
+          hover.ty * TILE_SIZE + TILE_SIZE / 2,
+          selected.id,
+          5,
+          0.45
+        );
+      }
+    }
+
+    function tryPlaceTorch() {
+      if ((inventory.counts[TILE.WOOD] || 0) <= 0) {
+        spawnFloatingText(player.x + player.w / 2, player.y - 8, '목재 부족!', '#ff8a80');
+        return;
+      }
+      const hover = getHoveredTile();
+      const tx = hover.inRange ? hover.tx : Math.floor((player.x + player.w / 2) / TILE_SIZE);
+      const ty = hover.inRange ? hover.ty : Math.floor((player.y + player.h / 2) / TILE_SIZE);
+      if (canPlaceAt(tx, ty, TILE.TORCH)) {
+        setTile(tx, ty, TILE.TORCH);
+        inventory.counts[TILE.WOOD]--;
+        updateHotbarUI();
+        sfx.place();
+      }
+    }
+
+    // =========================================================================
+    // 9. PHYSICS & GAME UPDATE
+    // =========================================================================
+    function rectCollidesWorld(rx, ry, rw, rh) {
+      const left = Math.floor(rx / TILE_SIZE);
+      const right = Math.floor((rx + rw - 0.001) / TILE_SIZE);
+      const top = Math.floor(ry / TILE_SIZE);
+      const bottom = Math.floor((ry + rh - 0.001) / TILE_SIZE);
+      for (let ty = top; ty <= bottom; ty++) {
+        for (let tx = left; tx <= right; tx++) {
+          if (isSolid(tx, ty)) return true;
+        }
+      }
+      return false;
+    }
+
+    function updatePlayer(dt) {
+      const moveLeft = keys['KeyA'] || keys['ArrowLeft'];
+      const moveRight = keys['KeyD'] || keys['ArrowRight'];
+      const dir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+
+      const maxSpeed = 215;
+      const accel = player.onGround ? 1850 : 1200;
+      const friction = player.onGround ? 1650 : 450;
+
+      if (dir !== 0) {
+        player.vx += dir * accel * dt;
+        if (Math.abs(player.vx) > maxSpeed) player.vx = dir * maxSpeed;
+        player.facing = dir;
+        player.walkAnim += dt * 11;
+      } else {
+        if (Math.abs(player.vx) <= friction * dt) player.vx = 0;
+        else player.vx -= Math.sign(player.vx) * friction * dt;
+        player.walkAnim = 0;
+      }
+
+      // Face cursor while mining
+      if (mouse.leftDown || player.swingTime > 0) {
+        const worldMouseX = mouse.x + camera.x;
+        player.facing = worldMouseX >= player.x + player.w / 2 ? 1 : -1;
+      }
+
+      // Coyote time & jump buffer
+      if (player.onGround) player.coyoteTimer = 0.1;
+      else player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+
+      if (player.jumpBuffer > 0) player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+
+      if (player.jumpBuffer > 0 && player.coyoteTimer > 0) {
+        player.vy = -445;
+        player.onGround = false;
+        player.coyoteTimer = 0;
+        player.jumpBuffer = 0;
+        sfx.jump();
+      }
+
+      // Gravity
+      player.vy = Math.min(760, player.vy + 1220 * dt);
+
+      // Horizontal move & collision (with gentle 1-pixel snap)
+      player.x += player.vx * dt;
+      if (rectCollidesWorld(player.x, player.y, player.w, player.h)) {
+        if (player.vx > 0) {
+          const rightTile = Math.floor((player.x + player.w - 0.001) / TILE_SIZE);
+          player.x = rightTile * TILE_SIZE - player.w - 0.01;
+        } else if (player.vx < 0) {
+          const leftTile = Math.floor(player.x / TILE_SIZE);
+          player.x = (leftTile + 1) * TILE_SIZE + 0.01;
+        }
+        player.vx = 0;
+      }
+
+      // Vertical move & collision
+      player.y += player.vy * dt;
+      player.onGround = false;
+      if (rectCollidesWorld(player.x, player.y, player.w, player.h)) {
+        if (player.vy > 0) {
+          const bottomTile = Math.floor((player.y + player.h - 0.001) / TILE_SIZE);
+          player.y = bottomTile * TILE_SIZE - player.h - 0.01;
+          player.onGround = true;
+        } else if (player.vy < 0) {
+          const topTile = Math.floor(player.y / TILE_SIZE);
+          player.y = (topTile + 1) * TILE_SIZE + 0.01;
+        }
+        player.vy = 0;
+      }
+
+      // Keep inside world X bounds
+      player.x = Math.max(TILE_SIZE, Math.min(WORLD_W * TILE_SIZE - TILE_SIZE - player.w, player.x));
+
+      if (player.swingTime > 0) {
+        player.swingTime = Math.max(0, player.swingTime - dt);
+      }
+    }
+
+    function updateMiningAndBuilding(dt) {
+      if (placeCooldown > 0) placeCooldown = Math.max(0, placeCooldown - dt);
+      if (mouse.rightDown) tryPlaceSelectedBlock();
+
+      const hover = getHoveredTile();
+      if (!mouse.leftDown || !hover.inRange) {
+        mining.tx = -1;
+        mining.ty = -1;
+        mining.progress = 0;
+        miningLabelEl.textContent = '곡괭이 대기';
+        return;
+      }
+
+      const id = getTile(hover.tx, hover.ty);
+      const info = TILE_INFO[id];
+      if (id === TILE.AIR || !isFinite(info.hardness)) {
+        mining.tx = -1;
+        mining.ty = -1;
+        mining.progress = 0;
+        miningLabelEl.textContent = id === TILE.BEDROCK ? '기반암 (파괴 불가)' : '곡괭이 대기';
+        return;
+      }
+
+      if (mining.tx !== hover.tx || mining.ty !== hover.ty) {
+        mining.tx = hover.tx;
+        mining.ty = hover.ty;
+        mining.progress = 0;
+      }
+
+      // Animate continuous pickaxe swing
+      if (player.swingTime <= 0) {
+        player.swingTime = 0.24;
+      }
+
+      mining.progress += dt / info.hardness;
+      mining.hitCooldown -= dt;
+
+      const pct = Math.min(100, Math.round(mining.progress * 100));
+      miningLabelEl.textContent = `채광: ${info.name} (${pct}%)`;
+
+      if (mining.hitCooldown <= 0) {
+        mining.hitCooldown = 0.19;
+        sfx.hit(id === TILE.STONE || id === TILE.COPPER || id === TILE.IRON);
+        spawnParticles(
+          hover.tx * TILE_SIZE + TILE_SIZE / 2,
+          hover.ty * TILE_SIZE + TILE_SIZE / 2,
+          id,
+          4,
+          0.6
+        );
+      }
+
+      if (mining.progress >= 1) {
+        // Block destroyed!
+        setTile(hover.tx, hover.ty, TILE.AIR);
+        camera.shake = Math.min(5, camera.shake + 2.5);
+        sfx.break();
+        spawnParticles(
+          hover.tx * TILE_SIZE + TILE_SIZE / 2,
+          hover.ty * TILE_SIZE + TILE_SIZE / 2,
+          id,
+          15,
+          1.15
+        );
+
+        const shouldDrop =
+          info.drop !== null &&
+          (info.dropChance === undefined || Math.random() < info.dropChance);
+        if (shouldDrop) {
+          spawnDrop(hover.tx, hover.ty, info.drop);
+        }
+
+        mining.progress = 0;
+        mining.tx = -1;
+        mining.ty = -1;
+      }
+    }
+
+    function updateDrops(dt) {
+      const pcx = player.x + player.w / 2;
+      const pcy = player.y + player.h / 2;
+
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        d.age += dt;
+        d.vy = Math.min(550, d.vy + 900 * dt);
+
+        // Horizontal movement
+        const nx = d.x + d.vx * dt;
+        const txH = Math.floor(nx / TILE_SIZE);
+        const tyH = Math.floor(d.y / TILE_SIZE);
+        if (!isSolid(txH, tyH)) d.x = nx;
+        else d.vx *= -0.4;
+
+        // Vertical movement
+        const ny = d.y + d.vy * dt;
+        const txV = Math.floor(d.x / TILE_SIZE);
+        const tyV = Math.floor((ny + 6) / TILE_SIZE);
+        if (!isSolid(txV, tyV)) {
+          d.y = ny;
+        } else {
+          d.vy = 0;
+          d.vx *= 0.82;
+        }
+
+        if (d.age > d.pickupDelay) {
+          const dx = pcx - d.x;
+          const dy = pcy - d.y;
+          const dist = Math.hypot(dx, dy);
+
+          // Magnet pull within 78px
+          if (dist < 78 && dist > 1) {
+            const pull = 360 * (1 - dist / 95);
+            d.x += (dx / dist) * pull * dt;
+            d.y += (dy / dist) * pull * dt;
+          }
+
+          // Collect
+          if (dist < 22) {
+            inventory.counts[d.id] = (inventory.counts[d.id] || 0) + 1;
+            updateHotbarUI();
+            sfx.pickup();
+            const itemName = TILE_INFO[d.id]?.name || '블록';
+            spawnFloatingText(pcx, player.y - 6, `+1 ${itemName}`);
+            drops.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vy += p.gravity * dt;
+        const nx = p.x + p.vx * dt;
+        const ny = p.y + p.vy * dt;
+
+        if (isSolid(Math.floor(nx / TILE_SIZE), Math.floor(p.y / TILE_SIZE))) {
+          p.vx *= -0.45;
+        } else {
+          p.x = nx;
+        }
+
+        if (isSolid(Math.floor(p.x / TILE_SIZE), Math.floor(ny / TILE_SIZE))) {
+          p.vy *= -0.38;
+          p.vx *= 0.72;
+        } else {
+          p.y = ny;
+        }
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const f = floatingTexts[i];
+        f.life -= dt;
+        f.y += f.vy * dt;
+        if (f.life <= 0) floatingTexts.splice(i, 1);
+      }
+    }
+
+    function updateCamera(dt) {
+      const targetX = player.x + player.w / 2 - canvas.width / 2;
+      const targetY = player.y + player.h / 2 - canvas.height / 2;
+      const smooth = 1 - Math.exp(-9 * dt);
+      camera.x += (targetX - camera.x) * smooth;
+      camera.y += (targetY - camera.y) * smooth;
+
+      const maxCamX = Math.max(0, WORLD_W * TILE_SIZE - canvas.width);
+      const maxCamY = Math.max(0, WORLD_H * TILE_SIZE - canvas.height);
+      camera.x = Math.max(0, Math.min(maxCamX, camera.x));
+      camera.y = Math.max(0, Math.min(maxCamY, camera.y));
+
+      if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - 18 * dt);
+    }
+
+    function updateTimeAndClouds(dt) {
+      timeOfDay += dt / DAY_DURATION_SEC;
+      if (timeOfDay >= 1) {
+        timeOfDay -= 1;
+        dayCount++;
+      }
+
+      for (const c of clouds) {
+        c.x += c.speed * dt;
+        if (c.x > WORLD_W * TILE_SIZE + 120) c.x = -c.w - 60;
+      }
+
+      // Format clock (0.0 = 06:00)
+      const totalHours = (timeOfDay * 24 + 6) % 24;
+      const hh = Math.floor(totalHours);
+      const mm = Math.floor((totalHours - hh) * 60);
+      const clockStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+
+      let phase = '낮';
+      let icon = '☀️';
+      if (hh >= 5 && hh < 7) { phase = '새벽'; icon = '🌅'; }
+      else if (hh >= 7 && hh < 17) { phase = '낮'; icon = '☀️'; }
+      else if (hh >= 17 && hh < 19) { phase = '노을'; icon = '🌇'; }
+      else { phase = '밤'; icon = '🌙'; }
+
+      timeIconEl.textContent = icon;
+      timeLabelEl.textContent = `Day ${dayCount} · ${phase} (${clockStr})`;
+
+      const pTx = Math.max(0, Math.min(WORLD_W - 1, Math.floor((player.x + player.w / 2) / TILE_SIZE)));
+      const pTy = Math.floor((player.y + player.h) / TILE_SIZE);
+      const depth = pTy - surfaceHeights[pTx];
+      depthLabelEl.textContent = depth <= 0 ? `지상 ${Math.abs(depth)}m` : `지하 ${depth}m`;
+    }
+
+    // =========================================================================
+    // 10. RENDERING (SKY, WORLD, PLAYER, PARTICLES, DYNAMIC LIGHTING)
+    // =========================================================================
+    function lerpColor(c1, c2, t) {
+      const a = c1.match(/\w\w/g).map((h) => parseInt(h, 16));
+      const b = c2.match(/\w\w/g).map((h) => parseInt(h, 16));
+      const r = Math.round(a[0] + (b[0] - a[0]) * t);
+      const g = Math.round(a[1] + (b[1] - a[1]) * t);
+      const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+      return `rgb(${r},${g},${bl})`;
+    }
+
+    // Returns 0 (bright noon) to 1 (deep midnight)
+    function getNightFactor() {
+      // timeOfDay: 0.25 = noon (0), 0.75 = midnight (1)
+      const sunHeight = Math.sin(timeOfDay * Math.PI * 2); // +1 noon, -1 midnight
+      const raw = (0.25 - sunHeight) * 0.9;
+      return Math.max(0, Math.min(1, raw));
+    }
+
+    function drawSky(nowSec) {
+      const night = getNightFactor();
+      const isDawnDusk = timeOfDay < 0.12 || (timeOfDay > 0.42 && timeOfDay < 0.62) || timeOfDay > 0.88;
+
+      let topCol = lerpColor('4aa3ff', '070b18', night);
+      let botCol = lerpColor('b8e4ff', '131c36', night);
+
+      if (isDawnDusk) {
+        const duskAmt = Math.max(0, 1 - Math.abs(Math.sin(timeOfDay * Math.PI * 2)) * 2.4);
+        topCol = lerpColor(topCol.match(/\d+/g).map((x) => Number(x).toString(16).padStart(2, '0')).join(''), '5a4a78', duskAmt * 0.5);
+        botCol = lerpColor(botCol.match(/\d+/g).map((x) => Number(x).toString(16).padStart(2, '0')).join(''), 'f28e5c', duskAmt * 0.75);
+      }
+
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, topCol);
+      grad.addColorStop(1, botCol);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Stars at night
+      if (night > 0.18) {
+        for (const s of stars) {
+          const twinkle = 0.55 + 0.45 * Math.sin(nowSec * 2.5 + s.phase);
+          ctx.fillStyle = `rgba(255, 252, 230, ${night * twinkle * 0.9})`;
+          ctx.fillRect(s.x * canvas.width, s.y * canvas.height, s.size, s.size);
+        }
+      }
+
+      // Sun & Moon arc across sky
+      const angle = timeOfDay * Math.PI * 2;
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.72;
+      const rx = canvas.width * 0.42;
+      const ry = canvas.height * 0.56;
+
+      // Sun (visible during 0..0.5)
+      const sunX = cx - Math.cos(angle) * rx;
+      const sunY = cy - Math.sin(angle) * ry;
+      if (sunY < canvas.height + 60) {
+        ctx.fillStyle = 'rgba(255, 224, 102, 0.25)';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe566';
+        ctx.fillRect(sunX - 16, sunY - 16, 32, 32);
+        ctx.fillStyle = '#fff8c9';
+        ctx.fillRect(sunX - 10, sunY - 10, 20, 20);
+      }
+
+      // Moon (opposite side)
+      const moonX = cx + Math.cos(angle) * rx;
+      const moonY = cy + Math.sin(angle) * ry;
+      if (moonY < canvas.height + 60) {
+        ctx.fillStyle = 'rgba(200, 222, 255, 0.2)';
+        ctx.beginPath();
+        ctx.arc(moonX, moonY, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#dbe8ff';
+        ctx.fillRect(moonX - 12, moonY - 12, 24, 24);
+        ctx.fillStyle = '#b4c7e8';
+        ctx.fillRect(moonX - 6, moonY - 4, 5, 5);
+        ctx.fillRect(moonX + 3, moonY + 3, 4, 4);
+      }
+
+      // Distant parallax hills
+      ctx.fillStyle = night > 0.5 ? '#121d2b' : '#4a7c6f';
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height);
+      for (let sx = 0; sx <= canvas.width + 40; sx += 40) {
+        const wx = sx + camera.x * 0.22;
+        const hy = canvas.height * 0.68 + Math.sin(wx * 0.004) * 38 + Math.cos(wx * 0.009) * 20 - (camera.y - 350) * 0.12;
+        ctx.lineTo(sx, hy);
+      }
+      ctx.lineTo(canvas.width, canvas.height);
+      ctx.closePath();
+      ctx.fill();
+
+      // Clouds (parallax)
+      const cloudAlpha = Math.max(0.18, 0.78 - night * 0.55);
+      ctx.fillStyle = `rgba(255, 255, 255, ${cloudAlpha})`;
+      for (const c of clouds) {
+        const sx = c.x - camera.x * 0.45;
+        const sy = c.y - camera.y * 0.18;
+        if (sx + c.w < -40 || sx > canvas.width + 40) continue;
+        ctx.fillRect(sx, sy, c.w, c.h);
+        ctx.fillRect(sx + 12, sy - 10, c.w - 24, 12);
+      }
+    }
+
+    function drawWorldAndEntities(camX, camY, nowSec) {
+      const startX = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
+      const endX = Math.min(WORLD_W - 1, Math.ceil((camX + canvas.width) / TILE_SIZE) + 1);
+      const startY = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
+      const endY = Math.min(WORLD_H - 1, Math.ceil((camY + canvas.height) / TILE_SIZE) + 1);
+
+      for (let ty = startY; ty <= endY; ty++) {
+        for (let tx = startX; tx <= endX; tx++) {
+          const sx = Math.round(tx * TILE_SIZE - camX);
+          const sy = Math.round(ty * TILE_SIZE - camY);
+
+          const bg = bgWall[ty][tx];
+          const id = world[ty][tx];
+
+          if (bg !== 0 && (id === TILE.AIR || !TILE_INFO[id].solid)) {
+            ctx.drawImage(bg === 1 ? bgSprites.dirt : bgSprites.stone, sx, sy);
+          }
+
+          if (id !== TILE.AIR) {
+            ctx.drawImage(tileSprites[id], sx, sy);
+
+            // Torch flicker flame
+            if (id === TILE.TORCH) {
+              const flick = Math.sin(nowSec * 16 + tx * 3 + ty) * 2;
+              ctx.fillStyle = 'rgba(255, 195, 70, 0.25)';
+              ctx.beginPath();
+              ctx.arc(sx + 12, sy + 6, 12 + flick, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      // Mining crack overlay
+      if (mining.tx >= 0 && mining.ty >= 0 && mining.progress > 0) {
+        const mx = Math.round(mining.tx * TILE_SIZE - camX);
+        const my = Math.round(mining.ty * TILE_SIZE - camY);
+        const stage = Math.min(4, Math.floor(mining.progress * 5));
+        ctx.strokeStyle = 'rgba(15, 15, 20, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        if (stage >= 0) { ctx.moveTo(mx + 6, my + 5); ctx.lineTo(mx + 12, my + 12); }
+        if (stage >= 1) { ctx.moveTo(mx + 12, my + 12); ctx.lineTo(mx + 19, my + 7); }
+        if (stage >= 2) { ctx.moveTo(mx + 12, my + 12); ctx.lineTo(mx + 7, my + 19); }
+        if (stage >= 3) { ctx.moveTo(mx + 12, my + 12); ctx.lineTo(mx + 19, my + 20); }
+        if (stage >= 4) { ctx.moveTo(mx + 3, my + 12); ctx.lineTo(mx + 21, my + 12); }
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(255,255,255,${mining.progress * 0.18})`;
+        ctx.fillRect(mx, my, TILE_SIZE, TILE_SIZE);
+      }
+
+      // Hovered tile highlight
+      const hover = getHoveredTile();
+      if (inBounds(hover.tx, hover.ty)) {
+        const hx = Math.round(hover.tx * TILE_SIZE - camX);
+        const hy = Math.round(hover.ty * TILE_SIZE - camY);
+        ctx.strokeStyle = hover.inRange ? 'rgba(255, 240, 140, 0.85)' : 'rgba(255, 100, 100, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(hx + 1, hy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      }
+
+      // Dropped item pickups
+      for (const d of drops) {
+        const bob = Math.sin(d.age * 5) * 3;
+        const dx = Math.round(d.x - camX - 7);
+        const dy = Math.round(d.y - camY - 7 + bob);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(dx - 1, dy - 1, 16, 16);
+        ctx.drawImage(tileSprites[d.id], dx, dy, 14, 14);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(dx, dy, 14, 14);
+      }
+
+      // Pixel-art Player
+      drawPlayer(camX, camY);
+
+      // Particles
+      for (const p of particles) {
+        const alpha = Math.max(0, Math.min(1, p.life / 0.35));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x - camX), Math.round(p.y - camY), p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // Floating pickup text
+      ctx.font = 'bold 12px "Malgun Gothic", sans-serif';
+      ctx.textAlign = 'center';
+      for (const f of floatingTexts) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+        ctx.fillStyle = '#000';
+        ctx.fillText(f.text, Math.round(f.x - camX) + 1, Math.round(f.y - camY) + 1);
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, Math.round(f.x - camX), Math.round(f.y - camY));
+      }
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'left';
+    }
+
+    function drawPlayer(camX, camY) {
+      const px = Math.round(player.x - camX);
+      const py = Math.round(player.y - camY);
+
+      ctx.save();
+      ctx.translate(px + player.w / 2, py + player.h / 2);
+      ctx.scale(player.facing, 1);
+
+      const legSwing = player.onGround ? Math.sin(player.walkAnim) * 4 : 3;
+
+      // Boots / Legs
+      ctx.fillStyle = '#2d4575';
+      ctx.fillRect(-5 + legSwing, 7, 5, 10);
+      ctx.fillRect(0 - legSwing, 7, 5, 10);
+      ctx.fillStyle = '#4a3022';
+      ctx.fillRect(-5 + legSwing, 15, 6, 4);
+      ctx.fillRect(0 - legSwing, 15, 6, 4);
+
+      // Torso (Terraria-style green/teal tunic)
+      ctx.fillStyle = '#2e8b57';
+      ctx.fillRect(-6, -4, 12, 12);
+      ctx.fillStyle = '#226b42';
+      ctx.fillRect(-6, 4, 12, 4);
+
+      // Head & Hair
+      ctx.fillStyle = '#f6c79c';
+      ctx.fillRect(-6, -17, 12, 13);
+      ctx.fillStyle = '#4d301d';
+      ctx.fillRect(-7, -19, 14, 5);
+      ctx.fillRect(-7, -15, 3, 6);
+
+      // Eye
+      ctx.fillStyle = '#1b2233';
+      ctx.fillRect(2, -12, 2, 3);
+
+      // Pickaxe & Arm
+      const swingPhase = player.swingTime > 0 ? Math.sin((1 - player.swingTime / 0.24) * Math.PI) : 0;
+      const armAngle = -0.55 + swingPhase * 1.45;
+      ctx.save();
+      ctx.translate(2, -1);
+      ctx.rotate(armAngle);
+
+      // Arm
+      ctx.fillStyle = '#f6c79c';
+      ctx.fillRect(-2, 0, 4, 8);
+
+      // Pickaxe handle
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(0, -14, 3, 20);
+
+      // Pickaxe iron head
+      ctx.fillStyle = '#b9c6db';
+      ctx.fillRect(-5, -17, 13, 3);
+      ctx.fillStyle = '#eef4ff';
+      ctx.fillRect(-3, -17, 9, 2);
+      ctx.fillStyle = '#7e8da6';
+      ctx.fillRect(-6, -15, 3, 3);
+      ctx.fillRect(6, -15, 3, 3);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function drawDynamicLighting(camX, camY, nowSec) {
+      const night = getNightFactor();
+      const pTx = Math.max(0, Math.min(WORLD_W - 1, Math.floor((player.x + player.w / 2) / TILE_SIZE)));
+      const pTy = Math.floor((player.y + player.h / 2) / TILE_SIZE);
+      const depth = Math.max(0, pTy - surfaceHeights[pTx]);
+      const caveDarkness = Math.min(0.92, depth / 18);
+
+      // Combine night darkness on surface + underground cave darkness
+      const darkness = Math.min(0.92, Math.max(night * 0.88, caveDarkness));
+      if (darkness <= 0.02) return;
+
+      // Fill lightmap with night/cave shadow
+      lightCtx.globalCompositeOperation = 'source-over';
+      lightCtx.clearRect(0, 0, lightCanvas.width, lightCanvas.height);
+      lightCtx.fillStyle = `rgba(6, 10, 22, ${darkness})`;
+      lightCtx.fillRect(0, 0, lightCanvas.width, lightCanvas.height);
+
+      // Punch out soft lights using destination-out
+      lightCtx.globalCompositeOperation = 'destination-out';
+
+      function punchLight(wx, wy, radius, strength = 1) {
+        const sx = wx - camX;
+        const sy = wy - camY;
+        if (sx + radius < 0 || sx - radius > lightCanvas.width || sy + radius < 0 || sy - radius > lightCanvas.height) return;
+        const g = lightCtx.createRadialGradient(sx, sy, radius * 0.14, sx, sy, radius);
+        g.addColorStop(0, `rgba(0,0,0,${strength})`);
+        g.addColorStop(0.55, `rgba(0,0,0,${strength * 0.65})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        lightCtx.fillStyle = g;
+        lightCtx.beginPath();
+        lightCtx.arc(sx, sy, radius, 0, Math.PI * 2);
+        lightCtx.fill();
+      }
+
+      // Player warm lantern aura (flickers very gently)
+      const flicker = Math.sin(nowSec * 9) * 4;
+      const pcx = player.x + player.w / 2;
+      const pcy = player.y + player.h / 2;
+      punchLight(pcx, pcy, 195 + flicker, 1.0);
+
+      // Placed torches & subtle ore glints inside viewport
+      const startX = Math.max(0, Math.floor(camX / TILE_SIZE) - 6);
+      const endX = Math.min(WORLD_W - 1, Math.ceil((camX + canvas.width) / TILE_SIZE) + 6);
+      const startY = Math.max(0, Math.floor(camY / TILE_SIZE) - 6);
+      const endY = Math.min(WORLD_H - 1, Math.ceil((camY + canvas.height) / TILE_SIZE) + 6);
+
+      for (let ty = startY; ty <= endY; ty++) {
+        for (let tx = startX; tx <= endX; tx++) {
+          const id = world[ty][tx];
+          if (id === TILE.TORCH) {
+            punchLight(tx * TILE_SIZE + 12, ty * TILE_SIZE + 10, 170 + Math.sin(nowSec * 12 + tx) * 4, 1.0);
+          } else if ((id === TILE.COPPER || id === TILE.IRON) && darkness > 0.45) {
+            // Very faint mineral shimmer so nearby ores feel alive
+            const dist = Math.hypot(tx * TILE_SIZE - pcx, ty * TILE_SIZE - pcy);
+            if (dist < 260) {
+              punchLight(tx * TILE_SIZE + 12, ty * TILE_SIZE + 12, 34, 0.32);
+            }
+          }
+        }
+      }
+
+      // Draw darkness mask over scene
+      ctx.drawImage(lightCanvas, 0, 0);
+
+      // Warm additive glow around player when dark
+      if (darkness > 0.25) {
+        const sx = pcx - camX;
+        const sy = pcy - camY;
+        const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, 130);
+        glow.addColorStop(0, `rgba(255, 200, 110, ${darkness * 0.18})`);
+        glow.addColorStop(1, 'rgba(255, 180, 90, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 130, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // =========================================================================
+    // 11. MAIN GAME LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const nowSec = now / 1000;
+
+      updateTimeAndClouds(dt);
+      updatePlayer(dt);
+      updateMiningAndBuilding(dt);
+      updateDrops(dt);
+      updateParticles(dt);
+      updateCamera(dt);
+
+      const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake * 2 : 0;
+      const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake * 2 : 0;
+      const camX = camera.x + shakeX;
+      const camY = camera.y + shakeY;
+
+      drawSky(nowSec);
+      drawWorldAndEntities(camX, camY, nowSec);
+      drawDynamicLighting(camX, camY, nowSec);
+
+      requestAnimationFrame(loop);
+    }
+
+    // Boot
+    resizeCanvas();
+    buildTileSprites();
+    initSkyDecor();
+    generateWorld();
+    buildHotbarUI();
+    resetPlayerAndEffects();
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>
